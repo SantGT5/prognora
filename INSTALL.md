@@ -63,6 +63,9 @@ docker compose logs --tail 5 edge
 warnings or errors such as `HI not saved` or `send seq=... failed` (`RUL nan` in the first
 replies is normal).
 
+Docker Desktop also lists a container called `fix-logs-owner` as exited. That's normal:
+it only prepares the log folder before `edge` starts, then stops with `Exited (0)`.
+
 If you had to type a Windows password or start Docker Desktop yourself, go back to step 1
 or 2.
 

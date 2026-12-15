@@ -3,6 +3,9 @@ name: prognora-task
 services:
   edge:
     build: ./edge
+    image: prognora-task-edge
+    pull_policy: never # our own image: built or loaded here, never downloaded
+    platform: linux/amd64
     restart: unless-stopped
     logging:
       driver: json-file
@@ -31,10 +34,25 @@ services:
         condition: service_started
       db:
         condition: service_healthy
+      fix-logs-owner:
+        condition: service_completed_successfully
+
+  # Runs once as root before edge starts, then exits: log volumes made by older
+  # versions belong to root, and edge (not root) couldn't write to them.
+  fix-logs-owner:
+    image: prognora-task-edge
+    pull_policy: never
+    platform: linux/amd64
+    user: root
+    command: chown -R edge:edge /app/logs
+    volumes:
+      - edge-logs:/app/logs
+    network_mode: none
 
   # Saved HI queue: every HI is stored here until the cloud confirms it.
   db:
     image: mariadb:11.4.14
+    platform: linux/amd64
     restart: unless-stopped
     logging:
       driver: json-file
