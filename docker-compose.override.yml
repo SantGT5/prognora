@@ -1,0 +1,28 @@
+# Testing only, never shipped: adds the mock cloud and the builds. Docker Compose loads
+# this file automatically together with docker-compose.yml.
+services:
+  edge:
+    build: ./edge
+    depends_on: [cloud]
+
+  db:
+    pull_policy: missing # on a new machine, the first start downloads it
+
+  cloud:
+    build: ./cloud
+    image: prognora-task-cloud:1.0.0
+    pull_policy: never
+    platform: ${EDGE_PLATFORM:-linux/amd64}
+    volumes:
+      - cloud-data:/data
+    ports:
+      - "127.0.0.1:18081:8081"
+    networks: [outbound, control]
+
+networks:
+  outbound:
+    internal: true # the test setup has no internet
+  control: {} # publishes the mock cloud's port, which an internal network can't
+
+volumes:
+  cloud-data:

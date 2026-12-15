@@ -13,7 +13,10 @@ with it. The brief says what to do; this file only explains how to run the kit.
 | `model/model.enc`                            | The trained model, encrypted.                                                                                                                                                                                                                                             |
 | `model/model.key`                            | The key that decrypts it. At a customer this key is supplied separately from the software.                                                                                                                                                                                |
 | `cloud/`                                     | A mock of **our cloud**. It receives HI values and sends back a prognosis (remaining useful life, RUL). Treat it as given.                                                                                                                                                |
-| `docker-compose.yml`                         | Runs both. The edge gets 1 CPU and 512 MB and has no internet.                                                                                                                                                                                                            |
+| `docker-compose.yml`                         | What the customer runs: the edge service and its database. The edge gets 1 CPU and 512 MB.                                                                                                                                                                                |
+| `docker-compose.override.yml`                | Testing only: adds the mock cloud and the builds, and cuts off the internet. Docker Compose loads it automatically.                                                                                                                                                       |
+| `export.sh`                                  | Builds the images and exports them for an offline install.                                                                                                                                                                                                                |
+| `INSTALL.md`                                 | Install steps for the customer.                                                                                                                                                                                                                                           |
 | `.env.example`                               | Template for `.env`, the settings of the edge service.                                                                                                                                                                                                                    |
 
 The HI is one number per time window. It is low while the structure is healthy
@@ -46,9 +49,13 @@ from the template `.env.example`:
 cp .env.example .env
 ```
 
-Then open `.env`, paste the contents of `model/model.key` after `MODEL_KEY=`, and set
-`STRUCTURE_ID` to the structure being measured, for example `wing-panel-07`. If either is
-missing, every `docker compose` command stops with an error that names it.
+Then open `.env` and fill in:
+
+- `MODEL_KEY`: the contents of `model/model.key`
+- `STRUCTURE_ID`: the structure being measured, for example `wing-panel-07`
+- `CLOUD_URL`: the mock cloud, `http://cloud:8080/v1/hi`
+
+If one is missing, every `docker compose` command stops with an error that names it.
 After changing `.env`, run `docker compose up -d`: a restart doesn't reload it.
 
 ## Run it
@@ -59,9 +66,60 @@ docker compose logs -f edge          # watch the HI and the prognosis arrive
 docker compose down                  # stop; add -v to also delete stored data
 ```
 
-By default, `edge` and `db` are `linux/amd64` images, like the customer's laptop. A Mac with
+By default, all images are `linux/amd64`, like the customer's laptop. A Mac with
 an Apple chip emulates them, so they run slower there. To avoid that, set
 `EDGE_PLATFORM=linux/arm64` in `.env` and run `docker compose up -d --build`.
+
+## Export it for an offline install
+
+On a machine with internet, after "Set it up":
+
+```bash
+./export.sh
+```
+
+It always exports `linux/amd64` images and needs Docker 28 or newer. `dist/` then contains:
+
+- `prognora-edge-1.0.0/`: everything the customer gets. The model key isn't in it: send it
+  separately.
+- `prognora-mock-cloud-testing-only-1.0.0.tar.gz` and its checksum: the mock cloud. Never
+  give it to a customer.
+
+If your `.env` says `EDGE_PLATFORM=linux/arm64`, run `docker compose up -d --build`
+afterwards, because the export replaces your local images.
+
+## Run it offline with the mock cloud
+
+This runs the exported images from this folder, without building or downloading.
+
+1. Check both files. Each must say `OK`:
+
+   ```bash
+   (cd dist/prognora-edge-1.0.0 && shasum -a 256 -c prognora-edge-1.0.0.tar.gz.sha256)
+   (cd dist && shasum -a 256 -c prognora-mock-cloud-testing-only-1.0.0.tar.gz.sha256)
+   ```
+
+   On Windows, use PowerShell. It must print `True` twice:
+
+   ```powershell
+   foreach ($f in "dist/prognora-edge-1.0.0/prognora-edge-1.0.0.tar.gz", "dist/prognora-mock-cloud-testing-only-1.0.0.tar.gz") {
+       (Get-FileHash $f).Hash -eq (-split (Get-Content "$f.sha256"))[0]
+   }
+   ```
+
+2. Load both files:
+
+   ```bash
+   docker load -i dist/prognora-edge-1.0.0/prognora-edge-1.0.0.tar.gz
+   docker load -i dist/prognora-mock-cloud-testing-only-1.0.0.tar.gz
+   ```
+
+3. Fill in `.env` as in "Set it up" and keep `EDGE_PLATFORM=linux/amd64`. Then start it with
+   the images you loaded. If you see `No such image`, do step 2 first:
+
+   ```bash
+   docker compose up -d --no-build --pull never
+   ```
 
 ## Test the cloud link
 
@@ -87,8 +145,8 @@ The edge service writes its log to `/app/logs/edge.log` inside its container. Ea
 at most 10 MB and 5 old files are kept, so this log never takes more than 60 MB.
 
 To inspect the saved HI queue (testing only, never on a customer site), run
-`docker compose -f docker-compose.yml -f compose.debug.yml up -d`, then connect any
-MySQL/MariaDB client to `127.0.0.1:13306` as user `edge` (table `edge.queue`). If a
+`docker compose -f docker-compose.yml -f docker-compose.override.yml -f compose.debug.yml up -d`,
+then connect any MySQL/MariaDB client to `127.0.0.1:13306` as user `edge` (table `edge.queue`). If a
 local MySQL already uses 13306, change the port in `compose.debug.yml`.
 
 ## If something doesn't work
@@ -97,7 +155,7 @@ local MySQL already uses 13306, change the port in `compose.debug.yml`.
   Compose v1. Install Compose v2 (it comes with current Docker Desktop and Docker
   Engine).
 - **"port is already allocated" for 18081:** another program uses that port. In
-  `docker-compose.yml`, change `127.0.0.1:18081:8081` to, for example,
+  `docker-compose.override.yml`, change `127.0.0.1:18081:8081` to, for example,
   `127.0.0.1:18082:8081`, and use 18082 in the addresses above.
 - **`localhost` doesn't answer:** try `127.0.0.1` instead, e.g.
   `http://127.0.0.1:18081/status`.
