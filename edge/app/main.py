@@ -9,6 +9,7 @@ been made ready for a real site.
 import http.client
 import json
 import logging
+import logging.handlers
 import os
 import threading
 import time
@@ -35,9 +36,13 @@ RETRY_PAUSE = float(os.environ.get("RETRY_PAUSE", "2"))
 
 os.makedirs("/app/logs", exist_ok=True)
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
-    handlers=[logging.FileHandler("/app/logs/edge.log"), logging.StreamHandler()],
+    handlers=[
+        # 10 MB per file, current file + 5 old ones: 60 MB at most
+        logging.handlers.RotatingFileHandler("/app/logs/edge.log", maxBytes=10_000_000, backupCount=5),
+        logging.StreamHandler(),
+    ],
 )
 log = logging.getLogger("edge")
 
@@ -95,15 +100,14 @@ def connect_db():
             time.sleep(RETRY_PAUSE)
 
 
-def save(db, structure_id, ts, hi, model_version) -> int:
-    """Store one HI in the queue; the new row id is its seq."""
+def save(db, structure_id, ts, hi, model_version):
+    """Store one HI in the queue."""
     db.ping(reconnect=True)
     with db.cursor() as cur:
         cur.execute(
             "INSERT INTO queue (structure_id, ts, hi, model_version) VALUES (%s, %s, %s, %s)",
             (structure_id, ts, hi, model_version),
         )
-        return cur.lastrowid
 
 
 def send_oldest(db) -> bool:
@@ -162,15 +166,13 @@ def main():
     threading.Thread(target=sender, args=(connect_db(),), daemon=True).start()
     window = []
     for sample in sensor.stream(RATE_HZ):
-        log.debug("sample %s", sample)
         window.append(sample)
         if len(window) < WINDOW:
             continue
         feats = transform.features(window)
         hi = model.predict(feats)
         try:
-            seq = save(db, STRUCTURE_ID, window[-1]["ts"], hi, model.version)
-            log.debug("seq=%d saved", seq)
+            save(db, STRUCTURE_ID, window[-1]["ts"], hi, model.version)
         except pymysql.MySQLError as e:
             log.error("HI not saved, queue database error: %s", e)
         window = []
