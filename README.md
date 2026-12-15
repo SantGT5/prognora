@@ -13,8 +13,11 @@ with it. The brief says what to do; this file only explains how to run the kit.
 | `model/model.enc`                            | The trained model, encrypted.                                                                                                                                                                                                                                             |
 | `model/model.key`                            | The key that decrypts it. At a customer this key is supplied separately from the software.                                                                                                                                                                                |
 | `cloud/`                                     | A mock of **our cloud**. It receives HI values and sends back a prognosis (remaining useful life, RUL). Treat it as given.                                                                                                                                                |
-| `docker-compose.yml`                         | What the customer runs: the edge service and its database. The edge gets 1 CPU and 512 MB.                                                                                                                                                                                |
-| `docker-compose.override.yml`                | Testing only: adds the mock cloud and the builds, and cuts off the internet. Docker Compose loads it automatically.                                                                                                                                                       |
+| `docker/compose.yaml`                        | What the customer runs: the edge service and its database. The edge gets 1 CPU and 512 MB.                                                                                                                                                                                |
+| `docker/compose.override.yml`                | Testing only: adds the mock cloud and the builds, and cuts off the internet.                                                                                                                                                                                              |
+| `docker/compose.debug.yml`                   | Testing only: publishes the queue database on this machine.                                                                                                                                                                                                               |
+| `docker/stack/edge/Dockerfile`               | Builds the edge image.                                                                                                                                                                                                                                                    |
+| `Makefile`, `task/`                          | Short `make` commands for everything below.                                                                                                                                                                                                                               |
 | `export.sh`                                  | Builds the images and exports them for an offline install.                                                                                                                                                                                                                |
 | `INSTALL.md`                                 | Install steps for the customer.                                                                                                                                                                                                                                           |
 | `.env.example`                               | Template for `.env`, the settings of the edge service.                                                                                                                                                                                                                    |
@@ -58,6 +61,15 @@ Then open `.env` and fill in:
 If one is missing, every `docker compose` command stops with an error that names it.
 After changing `.env`, run `docker compose up -d`: a restart doesn't reload it.
 
+The template is made for the customer, who doesn't get the mock cloud. To run it here, change
+the `COMPOSE_FILE` line to:
+
+```text
+COMPOSE_FILE=docker/compose.yaml,docker/compose.override.yml
+```
+
+Run all commands from this folder.
+
 ## Run it
 
 ```bash
@@ -69,6 +81,20 @@ docker compose down                  # stop; add -v to also delete stored data
 By default, all images are `linux/amd64`, like the customer's laptop. A Mac with
 an Apple chip emulates them, so they run slower there. To avoid that, set
 `EDGE_PLATFORM=linux/arm64` in `.env` and run `docker compose up -d --build`.
+
+## Short commands with make
+
+On Mac and Linux, `make` lists a short command for everything in this file, for example:
+
+```bash
+make up              # build and start everything
+make logs            # watch the HI and the prognosis arrive
+make test            # run the unit tests (after make build or make up)
+make cloud-slow ms=3000
+```
+
+`make` also needs `.env`, but ignores its `COMPOSE_FILE` line. Windows has no `make`: use the
+`docker compose` commands.
 
 ## Export it for an offline install
 
@@ -144,19 +170,27 @@ this as a manual stop, so unlike after a real power cut, `edge` stays down until
 The edge service writes its log to `/app/logs/edge.log` inside its container. Each file is
 at most 10 MB and 5 old files are kept, so this log never takes more than 60 MB.
 
-To inspect the saved HI queue (testing only, never on a customer site), run
-`docker compose -f docker-compose.yml -f docker-compose.override.yml -f compose.debug.yml up -d`,
-then connect any MySQL/MariaDB client to `127.0.0.1:13306` as user `edge` (table `edge.queue`). If a
-local MySQL already uses 13306, change the port in `compose.debug.yml`.
+To inspect the saved HI queue (testing only, never on a customer site), run:
+
+```bash
+docker compose --env-file .env -f docker/compose.yaml -f docker/compose.override.yml -f docker/compose.debug.yml up -d
+```
+
+Then connect any MySQL/MariaDB client to `127.0.0.1:13306` as user `edge` (table `edge.queue`). If a
+local MySQL already uses 13306, change the port in `docker/compose.debug.yml`.
 
 ## If something doesn't work
 
 - **`docker compose` is not found, but `docker-compose` is:** you have the old
   Compose v1. Install Compose v2 (it comes with current Docker Desktop and Docker
   Engine).
+- **`no configuration file provided: not found`:** run the command from this folder. If it
+  still fails, your `.env` is older than the `docker/` folder: add the two `COMPOSE_` lines
+  from `.env.example`, with the override file as in "Set it up".
 - **"port is already allocated" for 18081:** another program uses that port. In
-  `docker-compose.override.yml`, change `127.0.0.1:18081:8081` to, for example,
-  `127.0.0.1:18082:8081`, and use 18082 in the addresses above.
+  `docker/compose.override.yml`, change `127.0.0.1:18081:8081` to, for example,
+  `127.0.0.1:18082:8081`, and use 18082 in the addresses above
+  and in the `Makefile`.
 - **`localhost` doesn't answer:** try `127.0.0.1` instead, e.g.
   `http://127.0.0.1:18081/status`.
 - **The build fails while downloading:** building needs internet access to

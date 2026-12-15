@@ -1,15 +1,17 @@
-# Testing only, never shipped: adds the mock cloud and the builds. Docker Compose loads
-# this file automatically together with docker-compose.yml.
+# Testing only, never shipped: adds the mock cloud and the builds. Used together with
+# compose.yaml, by make or by COMPOSE_FILE in .env (README.md, "Set it up").
 services:
   edge:
-    build: ./edge
+    build:
+      context: ../
+      dockerfile: docker/stack/edge/Dockerfile
     depends_on: [cloud]
 
   db:
     pull_policy: missing # on a new machine, the first start downloads it
 
   cloud:
-    build: ./cloud
+    build: ../cloud
     image: prognora-task-cloud:1.0.0
     pull_policy: never
     platform: ${EDGE_PLATFORM:-linux/amd64}
