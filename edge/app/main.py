@@ -6,11 +6,15 @@ This is a first working version. It runs, but it was written quickly and has not
 been made ready for a real site.
 """
 
+import http.client
 import json
 import logging
 import os
-import urllib.error
+import threading
+import time
 import urllib.request
+
+import pymysql
 
 import sensor
 import transform
@@ -22,6 +26,12 @@ RATE_HZ = float(os.environ.get("SENSOR_RATE_HZ", "50"))
 WINDOW = int(os.environ.get("WINDOW_SIZE", "100"))
 MODEL_PATH = os.environ.get("MODEL_PATH", "/app/model/model.enc")
 MODEL_KEY = os.environ["MODEL_KEY"]
+DB_HOST = os.environ.get("DB_HOST", "db")
+DB_NAME = os.environ.get("DB_NAME", "edge")
+DB_USER = os.environ.get("DB_USER", "edge")
+DB_PASSWORD = os.environ["DB_PASSWORD"]
+SEND_TIMEOUT = float(os.environ.get("SEND_TIMEOUT", "5"))
+RETRY_PAUSE = float(os.environ.get("RETRY_PAUSE", "2"))
 
 os.makedirs("/app/logs", exist_ok=True)
 logging.basicConfig(
@@ -31,8 +41,6 @@ logging.basicConfig(
 )
 log = logging.getLogger("edge")
 
-pending = []  # messages not yet accepted by the cloud
-
 # Only these fields may leave the site; anything else passed in is dropped.
 ALLOWED_FIELDS = ("structure_id", "seq", "ts", "hi", "model_version")
 
@@ -41,32 +49,97 @@ def build_message(**values) -> dict:
     return {k: values[k] for k in ALLOWED_FIELDS}
 
 
-def send(msg: dict) -> dict:
+def send(msg: dict) -> bytes:
+    """POST one message; returns the reply body. Raises on non-2xx or timeout."""
     req = urllib.request.Request(
         CLOUD_URL,
         data=json.dumps(msg).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req) as resp:
-        return json.loads(resp.read())
+    with urllib.request.urlopen(req, timeout=SEND_TIMEOUT) as resp:
+        return resp.read()
 
 
-def flush():
-    while pending:
-        msg = pending[0]
+def connect_db():
+    """Connect to the queue database, retrying until it answers."""
+    while True:
         try:
-            reply = send(msg)
-        except (urllib.error.URLError, ConnectionError) as e:
-            log.warning("cloud unreachable (%s), %d message(s) waiting", e, len(pending))
-            return
-        pending.pop(0)
-        log.info("seq=%d hi=%.3f -> RUL %.2f h", msg["seq"], msg["hi"], reply["rul_hours"])
+            return pymysql.connect(
+                host=DB_HOST, user=DB_USER, password=DB_PASSWORD, database=DB_NAME,
+                autocommit=True, cursorclass=pymysql.cursors.DictCursor,
+                connect_timeout=1, read_timeout=1, write_timeout=1,  # a hung DB must not stall measuring
+            )
+        except pymysql.MySQLError as e:
+            log.warning("queue database not reachable (%s), retrying", e)
+            time.sleep(RETRY_PAUSE)
+
+
+def save(db, structure_id, ts, hi, model_version) -> int:
+    """Store one HI in the queue; the new row id is its seq."""
+    db.ping(reconnect=True)
+    with db.cursor() as cur:
+        cur.execute(
+            "INSERT INTO queue (structure_id, ts, hi, model_version) VALUES (%s, %s, %s, %s)",
+            (structure_id, ts, hi, model_version),
+        )
+        return cur.lastrowid
+
+
+def send_oldest(db) -> bool:
+    """Send the oldest saved HI. True if the cloud confirmed it (row deleted)."""
+    db.ping(reconnect=True)
+    with db.cursor() as cur:
+        cur.execute("SELECT seq, structure_id, ts, hi, model_version FROM queue ORDER BY seq LIMIT 1")
+        row = cur.fetchone()
+    if row is None:
+        return False
+    msg = build_message(**row)
+    try:
+        body = send(msg)
+    except (OSError, http.client.HTTPException) as e:  # OSError: URLError, HTTPError, timeouts; HTTPException: cloud died mid-reply
+        with db.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM queue")
+            waiting = cur.fetchone()["n"]
+        log.warning("send seq=%d failed (%s), %d message(s) waiting", msg["seq"], e, waiting)
+        return False
+    with db.cursor() as cur:
+        cur.execute("DELETE FROM queue WHERE seq = %s", (msg["seq"],))
+    try:
+        rul = json.loads(body).get("rul_hours")
+    except (ValueError, AttributeError):
+        rul = None
+    if rul is None:
+        log.warning("seq=%d confirmed, reply format not recognised", msg["seq"])
+    else:
+        log.info("seq=%d hi=%.3f -> RUL %s h", msg["seq"], msg["hi"], rul)
+    return True
+
+
+def sender(db):
+    """Background thread: drain the queue in seq order, pausing after any failure."""
+    while True:
+        try:
+            if send_oldest(db):
+                continue
+        except Exception:
+            log.exception("sender error, will retry")
+        time.sleep(RETRY_PAUSE)
 
 
 def main():
     model = HealthModel(MODEL_PATH, MODEL_KEY)
     log.info("edge started, model %s, structure %s", model.version, STRUCTURE_ID)
-    seq = 0
+    db = connect_db()
+    with db.cursor() as cur:
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS queue ("
+            " seq BIGINT AUTO_INCREMENT PRIMARY KEY,"
+            " structure_id VARCHAR(255) NOT NULL, ts DOUBLE NOT NULL, hi DOUBLE NOT NULL,"
+            " model_version VARCHAR(255) NOT NULL"
+            ") ENGINE=InnoDB"
+        )
+    # PyMySQL connections are not thread-safe, so the sender gets its own.
+    threading.Thread(target=sender, args=(connect_db(),), daemon=True).start()
     window = []
     for sample in sensor.stream(RATE_HZ):
         log.debug("sample %s", sample)
@@ -75,16 +148,12 @@ def main():
             continue
         feats = transform.features(window)
         hi = model.predict(feats)
-        seq += 1
-        pending.append(build_message(
-            structure_id=STRUCTURE_ID,
-            seq=seq,
-            ts=window[-1]["ts"],
-            hi=hi,
-            model_version=model.version,
-        ))
+        try:
+            seq = save(db, STRUCTURE_ID, window[-1]["ts"], hi, model.version)
+            log.debug("seq=%d saved", seq)
+        except pymysql.MySQLError as e:
+            log.error("HI not saved, queue database error: %s", e)
         window = []
-        flush()
 
 
 if __name__ == "__main__":

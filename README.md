@@ -64,6 +64,11 @@ simulate a power cut on the edge with `docker compose kill -s SIGKILL edge`.
 
 The edge service writes its log to `/app/logs/edge.log` inside its container.
 
+To inspect the saved HI queue (testing only, never on a customer site), run
+`docker compose -f docker-compose.yml -f compose.debug.yml up -d`, then connect any
+MySQL/MariaDB client to `127.0.0.1:13306` as user `edge` (table `edge.queue`). If a
+local MySQL already uses 13306, change the port in `compose.debug.yml`.
+
 ## If something doesn't work
 
 - **`docker compose` is not found, but `docker-compose` is:** you have the old

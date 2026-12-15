@@ -1,0 +1,6 @@
+# Testing only: publishes the queue DB on this machine. Never use on a customer site.
+services:
+  db:
+    ports:
+      - "127.0.0.1:13306:3306"
+    networks: [site, control] # site is internal, so the published port needs control
