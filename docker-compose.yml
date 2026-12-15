@@ -1,0 +1,36 @@
+name: prognora-task
+
+services:
+  edge:
+    build: ./edge
+    environment:
+      CLOUD_URL: http://cloud:8080/v1/hi
+      STRUCTURE_ID: wing-panel-07
+      SENSOR_RATE_HZ: "50"
+      WINDOW_SIZE: "100"
+      MODEL_PATH: /app/model/model.enc
+      MODEL_KEY: DYjPaeBXWoeo6886bnouTE4HaxIqQH7TtKXERAbQ8EE=
+    volumes:
+      - ./model/model.enc:/app/model/model.enc:ro,z
+      - edge-logs:/app/logs
+    cpus: 1.0
+    mem_limit: 512m
+    networks: [site]
+    depends_on: [cloud]
+
+  cloud:
+    build: ./cloud
+    volumes:
+      - cloud-data:/data
+    ports:
+      - "127.0.0.1:18081:8081"
+    networks: [site, control]
+
+networks:
+  site:
+    internal: true   # no internet on the site network
+  control: {}
+
+volumes:
+  edge-logs:
+  cloud-data:
