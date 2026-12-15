@@ -28,7 +28,7 @@ services:
 
 networks:
   site:
-    internal: true   # no internet on the site network
+    internal: true # no internet on the site network
   control: {}
 
 volumes:

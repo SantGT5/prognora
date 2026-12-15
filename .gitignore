@@ -18,3 +18,7 @@ venv/
 
 # Runtime output
 *.log
+
+# AI
+
+.maestri/
