@@ -47,7 +47,7 @@ class FakeDB:
         self.rows = []
         self.next_seq = 1
 
-    def ping(self, reconnect=True):
+    def ping(self):
         pass
 
     def cursor(self):
@@ -272,6 +272,20 @@ class ConnectDbTest(unittest.TestCase):
             main.connect_db()
         kwargs = connect.call_args.kwargs
         self.assertEqual((kwargs["connect_timeout"], kwargs["read_timeout"], kwargs["write_timeout"]), (1, 1, 1))
+
+
+class EnsureConnectedTest(unittest.TestCase):
+    def test_live_connection_is_kept(self):
+        db = mock.Mock()
+        main.ensure_connected(db)
+        db.ping.assert_called_once_with()  # ping(reconnect=True) is deprecated
+        db.connect.assert_not_called()
+
+    def test_dead_connection_is_reopened(self):
+        db = mock.Mock()
+        db.ping.side_effect = main.pymysql.err.Error("Already closed")
+        main.ensure_connected(db)
+        db.connect.assert_called_once_with()
 
 
 class SendTest(unittest.TestCase):

@@ -93,9 +93,17 @@ def connect_db():
             time.sleep(RETRY_PAUSE)
 
 
+def ensure_connected(db):
+    """Reopen the connection if it died. Raises if the database does not answer."""
+    try:
+        db.ping()
+    except Exception:  # whatever broke the ping, a fresh connection is the cure
+        db.connect()
+
+
 def save(db, structure_id, ts, hi, model_version):
     """Store one HI in the queue."""
-    db.ping(reconnect=True)
+    ensure_connected(db)
     with db.cursor() as cur:
         cur.execute(
             "INSERT INTO queue (structure_id, ts, hi, model_version) VALUES (%s, %s, %s, %s)",
@@ -105,7 +113,7 @@ def save(db, structure_id, ts, hi, model_version):
 
 def send_oldest(db) -> bool:
     """Send the oldest saved HI. True if the cloud confirmed it (row deleted)."""
-    db.ping(reconnect=True)
+    ensure_connected(db)
     with db.cursor() as cur:
         cur.execute("SELECT seq, structure_id, ts, hi, model_version FROM queue ORDER BY seq LIMIT 1")
         row = cur.fetchone()
