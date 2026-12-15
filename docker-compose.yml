@@ -10,13 +10,42 @@ services:
       WINDOW_SIZE: "100"
       MODEL_PATH: /app/model/model.enc
       MODEL_KEY: DYjPaeBXWoeo6886bnouTE4HaxIqQH7TtKXERAbQ8EE=
+      DB_HOST: db
+      DB_NAME: edge
+      DB_USER: edge
+      DB_PASSWORD: edge-queue-pw
     volumes:
       - ./model/model.enc:/app/model/model.enc:ro,z
       - edge-logs:/app/logs
     cpus: 1.0
     mem_limit: 512m
     networks: [site]
-    depends_on: [cloud]
+    depends_on:
+      cloud:
+        condition: service_started
+      db:
+        condition: service_healthy
+
+  # Saved HI queue: every HI is stored here until the cloud confirms it.
+  db:
+    image: mariadb:11.4.14
+    environment:
+      MARIADB_DATABASE: edge
+      MARIADB_USER: edge
+      MARIADB_PASSWORD: edge-queue-pw
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_ROOT_HOST: localhost
+    volumes:
+      - edge-queue:/var/lib/mysql
+    cpus: 0.5
+    mem_limit: 256m
+    networks: [site]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   cloud:
     build: ./cloud
@@ -33,4 +62,5 @@ networks:
 
 volumes:
   edge-logs:
+  edge-queue:
   cloud-data:
