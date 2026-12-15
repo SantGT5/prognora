@@ -88,6 +88,17 @@ def fake_db_with(*his):
     return db
 
 
+def schema2(rul):
+    return b'{"schema": 2, "structure": "s-1", "ref": 1, "prognosis": {"rul": ' + rul + b"}}"
+
+
+def logged(method):
+    """The one line written through this mocked log method."""
+    method.assert_called_once()
+    fmt, *args = method.call_args.args
+    return fmt % tuple(args)
+
+
 class StopLoop(BaseException):
     pass
 
@@ -163,14 +174,64 @@ class SendOldestTest(unittest.TestCase):
         self.assertEqual(len(db.rows), 1)
         log.warning.assert_called()
 
-    def test_unknown_reply_formats_still_delete(self, log):
-        schema2 = b'{"schema": 2, "structure": "s-1", "ref": 1, "prognosis": {"rul": {"value": 3.0}}}'
-        for reply in (schema2, b"not json", b"[1, 2]"):
-            db = fake_db_with(0.1)
-            with mock.patch.object(main, "send", return_value=reply):
-                self.assertTrue(main.send_oldest(db))
-            self.assertEqual(db.rows, [])
-        log.warning.assert_called()
+    def confirm_with(self, reply):
+        """Send one saved HI, answered with this reply; the row must always be deleted."""
+        db = fake_db_with(0.5)
+        with mock.patch.object(main, "send", return_value=reply):
+            self.assertTrue(main.send_oldest(db))
+        self.assertEqual(db.rows, [])
+
+    def test_known_replies_log_the_rul(self, log):
+        cases = [
+            (b'{"structure_id": "s-1", "seq": 1, "rul_hours": 3.0}', "RUL 3.0 h"),
+            (b'{"structure_id": "s-1", "seq": 1, "rul_hours": NaN}', "RUL nan h"),
+            (schema2(b'{"value": 3.0, "unit": "h", "p10": 2.4, "p90": 3.75}'), "RUL 3.0 h (p10 2.4, p90 3.75)"),
+            (schema2(b'{"value": NaN, "unit": "h", "p10": NaN, "p90": NaN}'), "RUL nan h (p10 nan, p90 nan)"),
+            (schema2(b'{"value": 3.0, "unit": "h"}'), "RUL 3.0 h"),
+            (schema2(b'{"value": 3.0, "unit": "h", "p10": "low", "p90": 3.75}'), "RUL 3.0 h"),
+        ]
+        for reply, expected in cases:
+            with self.subTest(reply=reply):
+                log.reset_mock()
+                self.confirm_with(reply)
+                log.warning.assert_not_called()
+                self.assertEqual(logged(log.info), "seq=1 hi=0.500 -> " + expected)
+
+    def test_unknown_replies_log_a_warning(self, log):
+        replies = [
+            b"not json",
+            b"\xff\xfe\xfa",
+            b"[1, 2]",
+            b"null",
+            b"{}",
+            b'{"rul_hours": null}',
+            b'{"rul_hours": "3.0"}',
+            b'{"rul_hours": true}',
+            b'{"schema": 2, "prognosis": 3.0}',
+            schema2(b"3.0"),
+            schema2(b'{"unit": "h"}'),
+            schema2(b'{"value": null, "unit": "h"}'),
+            schema2(b'{"value": "3.0", "unit": "h"}'),
+            schema2(b'{"value": true, "unit": "h"}'),
+            schema2(b'{"value": 3.0, "unit": "d"}'),
+            schema2(b'{"value": 3.0}'),
+        ]
+        for reply in replies:
+            with self.subTest(reply=reply):
+                log.reset_mock()
+                self.confirm_with(reply)
+                log.info.assert_not_called()
+                self.assertIn("seq=1 ", logged(log.warning))
+                self.assertIn(repr(reply), logged(log.warning))
+
+    def test_long_unknown_reply_is_shortened_in_the_log(self, log):
+        self.confirm_with(b"x" * 5000)
+        self.assertIn("xxx", logged(log.warning))
+        self.assertLess(len(logged(log.warning)), 300)
+
+    def test_deeply_nested_reply_logs_a_warning(self, log):
+        self.confirm_with(b"[" * 200_000)  # too deep for the JSON parser: RecursionError
+        self.assertIn("reply format not recognised", logged(log.warning))
 
     def test_empty_queue_sends_nothing(self, _log):
         with mock.patch.object(main, "send") as send:

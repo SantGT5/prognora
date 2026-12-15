@@ -60,6 +60,27 @@ def send(msg: dict) -> bytes:
         return resp.read()
 
 
+def is_number(value) -> bool:
+    return type(value) in (int, float)  # not isinstance: True is also an int
+
+
+def read_reply(body: bytes) -> tuple:
+    """RUL, p10, p90 in hours from either cloud format (band None if absent). Raises if not recognised."""
+    reply = json.loads(body)
+    if "rul_hours" in reply:
+        rul, p10, p90 = reply["rul_hours"], None, None
+    else:
+        new = reply["prognosis"]["rul"]
+        if new["unit"] != "h":
+            raise ValueError("RUL is not in hours")
+        rul, p10, p90 = new["value"], new.get("p10"), new.get("p90")
+    if not is_number(rul):
+        raise ValueError("RUL is not a number")
+    if not (is_number(p10) and is_number(p90)):
+        p10 = p90 = None
+    return rul, p10, p90
+
+
 def connect_db():
     """Connect to the queue database, retrying until it answers."""
     while True:
@@ -105,13 +126,12 @@ def send_oldest(db) -> bool:
     with db.cursor() as cur:
         cur.execute("DELETE FROM queue WHERE seq = %s", (msg["seq"],))
     try:
-        rul = json.loads(body).get("rul_hours")
-    except (ValueError, AttributeError):
-        rul = None
-    if rul is None:
-        log.warning("seq=%d confirmed, reply format not recognised", msg["seq"])
-    else:
-        log.info("seq=%d hi=%.3f -> RUL %s h", msg["seq"], msg["hi"], rul)
+        rul, p10, p90 = read_reply(body)
+    except (ValueError, KeyError, TypeError, RecursionError):
+        log.warning("seq=%d confirmed, reply format not recognised: %s", msg["seq"], repr(body)[:200])
+        return True
+    band = "" if p10 is None else f" (p10 {p10}, p90 {p90})"
+    log.info("seq=%d hi=%.3f -> RUL %s h%s", msg["seq"], msg["hi"], rul, band)
     return True
 
 
