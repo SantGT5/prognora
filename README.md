@@ -140,12 +140,24 @@ This runs the exported images from this folder, without building or downloading.
    docker load -i dist/prognora-mock-cloud-testing-only-1.0.0.tar.gz
    ```
 
-3. Fill in `.env` as in "Set it up" and keep `EDGE_PLATFORM=linux/amd64`. Then start it with
-   the images you loaded. If you see `No such image`, do step 2 first:
+3. Create `.env` inside the exported folder, like the customer does. The `.env` of this folder
+   isn't used here:
 
    ```bash
-   docker compose up -d --no-build --pull never
+   cp dist/prognora-edge-1.0.0/.env.example dist/prognora-edge-1.0.0/.env
    ```
+
+   Fill in `MODEL_KEY`, `STRUCTURE_ID` and `CLOUD_URL` as in "Set it up", and leave the other
+   lines as they are.
+
+4. Start the images you loaded (`make up-offline`). If you see `No such image`, do step 2 first:
+
+   ```bash
+   docker compose --env-file dist/prognora-edge-1.0.0/.env -f dist/prognora-edge-1.0.0/docker/compose.yaml -f docker/compose.override.yml up -d --no-build --pull never
+   ```
+
+This `.env` holds the model key: delete it before you give the folder to a customer.
+`./export.sh` empties `dist/`, so it deletes this `.env` too.
 
 ## Test the cloud link
 
