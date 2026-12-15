@@ -1,10 +1,11 @@
+# What the customer gets. Images are loaded from a file (INSTALL.md), so starting never
+# builds or downloads anything: pull_policy is never for every service.
 name: prognora-task
 
 services:
   edge:
-    build: ./edge
-    image: prognora-task-edge
-    pull_policy: never # our own image: built or loaded here, never downloaded
+    image: &edge-image prognora-task-edge:1.0.0
+    pull_policy: never
     platform: ${EDGE_PLATFORM:-linux/amd64}
     restart: unless-stopped
     logging:
@@ -17,15 +18,14 @@ services:
       # If one is missing, Compose refuses to start instead of restarting edge forever.
       MODEL_KEY: ${MODEL_KEY:?set it in .env, see INSTALL.md}
       STRUCTURE_ID: ${STRUCTURE_ID:?set it in .env, see INSTALL.md}
+      CLOUD_URL: ${CLOUD_URL:?set it in .env, see INSTALL.md}
     volumes:
       - ./model/model.enc:/app/model/model.enc:ro,z
       - edge-logs:/app/logs
     cpus: 1.0
     mem_limit: 512m
-    networks: [site]
+    networks: [site, outbound]
     depends_on:
-      cloud:
-        condition: service_started
       db:
         condition: service_healthy
       fix-logs-owner:
@@ -34,7 +34,7 @@ services:
   # Runs once as root before edge starts, then exits: log volumes made by older
   # versions belong to root, and edge (not root) couldn't write to them.
   fix-logs-owner:
-    image: prognora-task-edge
+    image: *edge-image
     pull_policy: never
     platform: ${EDGE_PLATFORM:-linux/amd64}
     user: root
@@ -46,6 +46,7 @@ services:
   # Saved HI queue: every HI is stored here until the cloud confirms it.
   db:
     image: mariadb:11.4.14
+    pull_policy: never
     platform: ${EDGE_PLATFORM:-linux/amd64}
     restart: unless-stopped
     logging:
@@ -71,20 +72,11 @@ services:
       retries: 10
       start_period: 30s
 
-  cloud:
-    build: ./cloud
-    volumes:
-      - cloud-data:/data
-    ports:
-      - "127.0.0.1:18081:8081"
-    networks: [site, control]
-
 networks:
   site:
-    internal: true # no internet on the site network
-  control: {}
+    internal: true # no internet: the only network db is on
+  outbound: {} # edge's way out to our cloud
 
 volumes:
   edge-logs:
   edge-queue:
-  cloud-data:

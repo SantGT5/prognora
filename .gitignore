@@ -19,6 +19,9 @@ venv/
 # Runtime output
 *.log
 
+# Export for the offline install
+dist/
+
 # AI
 
 .maestri/
