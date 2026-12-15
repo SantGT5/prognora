@@ -1,6 +1,8 @@
 import os
 import sys
 import http.client
+import logging
+import logging.handlers
 import unittest
 import urllib.error
 from unittest import mock
@@ -137,6 +139,19 @@ class MainLoopTest(unittest.TestCase):
         with mock.patch.object(main, "save", side_effect=main.pymysql.MySQLError("db down")):
             self.run_main(db)  # returns normally: the error did not stop the loop
         log.error.assert_called()
+
+    def test_raw_samples_are_not_logged(self, log):
+        self.run_main(FakeDB())
+        self.assertNotIn("accel_g", str(log.mock_calls))
+
+
+class LogFileTest(unittest.TestCase):
+    def test_edge_log_has_a_maximum_size(self):
+        handlers = [h for h in logging.getLogger().handlers
+                    if isinstance(h, logging.handlers.RotatingFileHandler)]
+        self.assertEqual(len(handlers), 1)
+        self.assertGreater(handlers[0].maxBytes, 0)
+        self.assertGreater(handlers[0].backupCount, 0)  # with 0 backups Python never rotates
 
 
 @mock.patch.object(main, "log")

@@ -1,0 +1,76 @@
+# Installing the edge service
+
+For the customer's IT person, on Windows 11. Commands are for PowerShell.
+
+## After a Windows reboot
+
+Docker Desktop only starts after someone signs in to Windows. Until then, nothing is
+measured. Once Docker is running, the edge service (`edge`) and its database (`db`)
+come back on their own. So the laptop must sign in by itself after a reboot.
+
+### 1. Set up Windows (customer's IT, needs admin rights)
+
+1. Create a Windows account used only for this service. Don't make it an
+   administrator.
+2. Make Windows sign in to this account automatically at startup, with the method your
+   IT policy allows (for example Microsoft's Autologon tool).
+
+   **Security trade-off:** anyone who can switch on the laptop gets into this account
+   without a password. Keep the laptop in a locked room, and give the account no access
+   to email, shared folders or other company systems. If you add it to the `docker-users`
+   group (step 2), that is close to giving it admin rights on this laptop.
+3. Stop the laptop from sleeping on mains power:
+
+   ```powershell
+   powercfg /change standby-timeout-ac 0
+   powercfg /change hibernate-timeout-ac 0
+   ```
+
+   If the lid will be closed, also set "When I close the lid" to "Do nothing" (plugged
+   in) in the Windows power options.
+
+### 2. Set up Docker Desktop (in the new account)
+
+Sign in to the new account and install and start the service from there: Docker Desktop
+keeps its containers and data separately for each Windows account.
+
+**Usually only if Docker Desktop uses Hyper-V** (customer's IT, needs admin rights): if another
+account installed Docker Desktop, add the new account to the `docker-users` group, which
+exists once Docker Desktop is installed. Then sign out of the new account and in again.
+With the WSL 2 engine this isn't normally needed, so skip it. But if Docker Desktop shows
+"Access Denied" at startup, do this step anyway, also with WSL 2. Replace `<user>` with
+the account name:
+
+```powershell
+net localgroup docker-users <user> /add
+```
+
+In Docker Desktop, open **Settings** > **General**, turn on **Start Docker Desktop when
+you sign in to your computer**, and apply the change.
+
+### 3. Check that it works
+
+Restart the laptop and don't touch it for 5 minutes. Then open PowerShell in the folder
+that contains `docker-compose.yml` and run:
+
+```powershell
+docker compose ps
+docker compose logs --tail 5 edge
+```
+
+`edge` and `db` must both show `Up`, and the log lines must be from the last few seconds
+(the times are in UTC). They should look like `INFO seq=... hi=... -> RUL ... h`, not like
+warnings or errors such as `HI not saved` or `send seq=... failed` (`RUL nan` in the first
+replies is normal).
+
+If you had to type a Windows password or start Docker Desktop yourself, go back to step 1
+or 2.
+
+### If you stop the service by hand
+
+After `docker compose stop` or `docker compose down`, the service stays stopped, even
+after a reboot. Start it again with:
+
+```powershell
+docker compose up -d
+```

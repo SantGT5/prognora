@@ -60,9 +60,12 @@ The control panel works in a browser too: open those addresses directly. On
 Windows PowerShell, type `curl.exe` instead of `curl`.
 
 You can also switch it off completely with `docker compose stop cloud`, and
-simulate a power cut on the edge with `docker compose kill -s SIGKILL edge`.
+simulate a power cut on the edge with `docker compose kill -s SIGKILL edge`. Docker treats
+this as a manual stop, so unlike after a real power cut, `edge` stays down until you run
+`docker compose up -d`.
 
-The edge service writes its log to `/app/logs/edge.log` inside its container.
+The edge service writes its log to `/app/logs/edge.log` inside its container. Each file is
+at most 10 MB and 5 old files are kept, so this log never takes more than 60 MB.
 
 To inspect the saved HI queue (testing only, never on a customer site), run
 `docker compose -f docker-compose.yml -f compose.debug.yml up -d`, then connect any

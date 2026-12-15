@@ -3,6 +3,12 @@ name: prognora-task
 services:
   edge:
     build: ./edge
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       CLOUD_URL: http://cloud:8080/v1/hi
       STRUCTURE_ID: wing-panel-07
@@ -29,6 +35,12 @@ services:
   # Saved HI queue: every HI is stored here until the cloud confirms it.
   db:
     image: mariadb:11.4.14
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       MARIADB_DATABASE: edge
       MARIADB_USER: edge
