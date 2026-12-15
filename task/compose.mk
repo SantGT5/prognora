@@ -7,7 +7,7 @@ build: ## Build the edge and mock cloud images
 .PHONY: build
 
 up: ## Build and start everything, with the mock cloud
-	$(call compose,override,up -d --build)
+	$(call compose,override,up --build)
 .PHONY: up
 
 down: ## Stop and remove the containers (keeps the saved HIs)
