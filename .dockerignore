@@ -1,0 +1,4 @@
+# Only edge/ can get into the edge image: never .env, the model key, .git or dist/.
+*
+!edge
+**/__pycache__

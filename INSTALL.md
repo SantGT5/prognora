@@ -26,6 +26,7 @@ come back on their own. So the laptop must sign in by itself after a reboot.
    without a password. Keep the laptop in a locked room, and give the account no access
    to email, shared folders or other company systems. If you add it to the `docker-users`
    group (step 2), that is close to giving it admin rights on this laptop.
+
 3. Stop the laptop from sleeping on mains power:
 
    ```powershell
@@ -35,6 +36,7 @@ come back on their own. So the laptop must sign in by itself after a reboot.
 
    If the lid will be closed, also set "When I close the lid" to "Do nothing" (plugged
    in) in the Windows power options.
+
 4. In your firewall, allow outgoing traffic from this laptop to our cloud address only (the
    `CLOUD_URL` we give you). Docker can't limit traffic to one address itself.
 
@@ -62,7 +64,7 @@ you sign in to your computer**, and apply the change.
 
 No admin rights needed. Docker Desktop must be running.
 
-1. Open PowerShell in the folder that contains `docker-compose.yml` and check that the
+1. Open PowerShell in the folder that contains `INSTALL.md` and check that the
    software file was copied without damage:
 
    ```powershell
@@ -71,6 +73,7 @@ No admin rights needed. Docker Desktop must be running.
 
    It must print `True`. If it prints `False`, don't load the file: copy the folder again
    and repeat the check. If it's still `False`, contact us.
+
 2. Load the software into Docker. This can take a few minutes:
 
    ```powershell
@@ -132,7 +135,7 @@ reboot doesn't load the new values.
 ### 5. Check that it works
 
 Restart the laptop and don't touch it for 5 minutes. Then open PowerShell in the folder
-that contains `docker-compose.yml` and run:
+that contains `INSTALL.md` and run:
 
 ```powershell
 docker compose ps

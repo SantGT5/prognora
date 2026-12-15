@@ -6,10 +6,15 @@ cd "$(dirname "$0")"
 
 export EDGE_PLATFORM=linux/amd64 # the customer's laptop; wins over .env
 
+# These flags win over COMPOSE_FILE in .env, so the mock cloud is always included.
+compose() {
+    docker compose --env-file .env -f docker/compose.yaml -f docker/compose.override.yml "$@"
+}
+
 # Image names and version come from the Compose files.
-edge=$(docker compose config --images fix-logs-owner) # same image as edge
-db=$(docker compose config --images db)
-cloud=$(docker compose config --images cloud)
+edge=$(compose config --images fix-logs-owner) # same image as edge
+db=$(compose config --images db)
+cloud=$(compose config --images cloud)
 version=${edge##*:}
 
 for doc in INSTALL.md README.md; do
@@ -27,14 +32,15 @@ save_images() (
     shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
 )
 
-docker compose build
+compose build
 docker pull --platform "$EDGE_PLATFORM" "$db"
 
 # For the customer
 customer=dist/prognora-edge-$version
 rm -rf dist
-mkdir -p "$customer/model"
-cp docker-compose.yml .env.example INSTALL.md "$customer/"
+mkdir -p "$customer/docker" "$customer/model"
+cp .env.example INSTALL.md "$customer/"
+cp docker/compose.yaml "$customer/docker/"
 cp model/model.enc "$customer/model/"
 save_images "$customer" "prognora-edge-$version" "$edge" "$db"
 
