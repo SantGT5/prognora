@@ -2,7 +2,7 @@
 
 For the customer's IT person, on Windows 11. Commands are for PowerShell.
 
-## After a Windows reboot
+## Set up the laptop
 
 Docker Desktop only starts after someone signs in to Windows. Until then, nothing is
 measured. Once Docker is running, the edge service (`edge`) and its database (`db`)
@@ -48,7 +48,54 @@ net localgroup docker-users <user> /add
 In Docker Desktop, open **Settings** > **General**, turn on **Start Docker Desktop when
 you sign in to your computer**, and apply the change.
 
-### 3. Check that it works
+### 3. Fill in the settings and start the service
+
+No admin rights needed. All settings of the edge service are in one file, `.env`.
+
+1. Open PowerShell in the folder that contains `docker-compose.yml` and create `.env` from
+   the template:
+
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+2. Paste the model key right after `MODEL_KEY=`, on the same line, without quotes or
+   spaces. The key unlocks our model. It isn't part of the software: we send it to you
+   separately.
+3. Set `STRUCTURE_ID` to the name we gave you for the structure this laptop measures.
+4. Save the file and start the service:
+
+   ```powershell
+   docker compose up -d
+   ```
+
+**Keep `.env` secret.** Never email it, share it or commit it to git. `docker compose config`
+and `docker inspect` also show the key, so don't send us their output.
+
+If the key is missing, nothing starts and you see:
+
+```text
+required variable MODEL_KEY is missing a value: set it in .env, see INSTALL.md
+```
+
+A missing `STRUCTURE_ID` gives the same error with that name. Until both are filled in, all
+other `docker compose` commands (`ps`, `logs`, `down`) show the error too.
+
+If the key is wrong or only partly pasted, `edge` keeps restarting and
+`docker compose logs --tail 5 edge` shows:
+
+```text
+can't unlock the model: MODEL_KEY in .env is wrong or incomplete, or the model file is damaged
+```
+
+Compare the key in `.env` with the one we sent, correct it, and run `docker compose up -d`
+again. If the key is right and the error stays, contact us.
+
+If you change `.env` later, run `docker compose up -d` again. `docker compose restart` or a
+reboot doesn't load the new values.
+
+### 4. Check that it works
 
 Restart the laptop and don't touch it for 5 minutes. Then open PowerShell in the folder
 that contains `docker-compose.yml` and run:

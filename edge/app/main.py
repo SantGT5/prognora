@@ -11,28 +11,21 @@ import json
 import logging
 import logging.handlers
 import os
+import sys
 import threading
 import time
 import urllib.request
 
 import pymysql
+from cryptography.fernet import InvalidToken
 
 import sensor
 import transform
+from config import (
+    CLOUD_URL, DB_HOST, DB_NAME, DB_PASSWORD, DB_USER, MODEL_KEY, MODEL_PATH,
+    RATE_HZ, RETRY_PAUSE, SEND_TIMEOUT, STRUCTURE_ID, WINDOW,
+)
 from model import HealthModel
-
-CLOUD_URL = os.environ.get("CLOUD_URL", "http://cloud:8080/v1/hi")
-STRUCTURE_ID = os.environ.get("STRUCTURE_ID", "structure-01")
-RATE_HZ = float(os.environ.get("SENSOR_RATE_HZ", "50"))
-WINDOW = int(os.environ.get("WINDOW_SIZE", "100"))
-MODEL_PATH = os.environ.get("MODEL_PATH", "/app/model/model.enc")
-MODEL_KEY = os.environ["MODEL_KEY"]
-DB_HOST = os.environ.get("DB_HOST", "db")
-DB_NAME = os.environ.get("DB_NAME", "edge")
-DB_USER = os.environ.get("DB_USER", "edge")
-DB_PASSWORD = os.environ["DB_PASSWORD"]
-SEND_TIMEOUT = float(os.environ.get("SEND_TIMEOUT", "5"))
-RETRY_PAUSE = float(os.environ.get("RETRY_PAUSE", "2"))
 
 os.makedirs("/app/logs", exist_ok=True)
 logging.basicConfig(
@@ -151,7 +144,10 @@ def sender(db):
 
 
 def main():
-    model = HealthModel(MODEL_PATH, MODEL_KEY)
+    try:
+        model = HealthModel(MODEL_PATH, MODEL_KEY)
+    except (ValueError, InvalidToken):  # ValueError: not a valid key; InvalidToken: wrong key or damaged file
+        sys.exit("can't unlock the model: MODEL_KEY in .env is wrong or incomplete, or the model file is damaged")
     log.info("edge started, model %s, structure %s", model.version, STRUCTURE_ID)
     db = connect_db()
     with db.cursor() as cur:

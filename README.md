@@ -14,6 +14,7 @@ with it. The brief says what to do; this file only explains how to run the kit.
 | `model/model.key`                            | The key that decrypts it. At a customer this key is supplied separately from the software.                                                                                                                                                                                |
 | `cloud/`                                     | A mock of **our cloud**. It receives HI values and sends back a prognosis (remaining useful life, RUL). Treat it as given.                                                                                                                                                |
 | `docker-compose.yml`                         | Runs both. The edge gets 1 CPU and 512 MB and has no internet.                                                                                                                                                                                                            |
+| `.env.example`                               | Template for `.env`, the settings of the edge service.                                                                                                                                                                                                                    |
 
 The HI is one number per time window. It is low while the structure is healthy
 and rises as the structure degrades.
@@ -36,6 +37,20 @@ docker compose version
 
 If it doesn't work, email us before spending time on it.
 
+## Set it up
+
+All settings of the edge service are in `.env`, which is never committed. Create it once
+from the template `.env.example`:
+
+```bash
+cp .env.example .env
+```
+
+Then open `.env`, paste the contents of `model/model.key` after `MODEL_KEY=`, and set
+`STRUCTURE_ID` to the structure being measured, for example `wing-panel-07`. If either is
+missing, every `docker compose` command stops with an error that names it.
+After changing `.env`, run `docker compose up -d`: a restart doesn't reload it.
+
 ## Run it
 
 ```bash
@@ -44,8 +59,9 @@ docker compose logs -f edge          # watch the HI and the prognosis arrive
 docker compose down                  # stop; add -v to also delete stored data
 ```
 
-`edge` and `db` are `linux/amd64` images, like the customer's laptop. A Mac with an Apple
-chip emulates them, so they run slower there.
+By default, `edge` and `db` are `linux/amd64` images, like the customer's laptop. A Mac with
+an Apple chip emulates them, so they run slower there. To avoid that, set
+`EDGE_PLATFORM=linux/arm64` in `.env` and run `docker compose up -d --build`.
 
 ## Test the cloud link
 

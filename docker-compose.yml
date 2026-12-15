@@ -5,24 +5,18 @@ services:
     build: ./edge
     image: prognora-task-edge
     pull_policy: never # our own image: built or loaded here, never downloaded
-    platform: linux/amd64
+    platform: ${EDGE_PLATFORM:-linux/amd64}
     restart: unless-stopped
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+    env_file: .env # all edge settings, see .env.example
     environment:
-      CLOUD_URL: http://cloud:8080/v1/hi
-      STRUCTURE_ID: wing-panel-07
-      SENSOR_RATE_HZ: "50"
-      WINDOW_SIZE: "100"
-      MODEL_PATH: /app/model/model.enc
-      MODEL_KEY: DYjPaeBXWoeo6886bnouTE4HaxIqQH7TtKXERAbQ8EE=
-      DB_HOST: db
-      DB_NAME: edge
-      DB_USER: edge
-      DB_PASSWORD: edge-queue-pw
+      # If one is missing, Compose refuses to start instead of restarting edge forever.
+      MODEL_KEY: ${MODEL_KEY:?set it in .env, see INSTALL.md}
+      STRUCTURE_ID: ${STRUCTURE_ID:?set it in .env, see INSTALL.md}
     volumes:
       - ./model/model.enc:/app/model/model.enc:ro,z
       - edge-logs:/app/logs
@@ -42,7 +36,7 @@ services:
   fix-logs-owner:
     image: prognora-task-edge
     pull_policy: never
-    platform: linux/amd64
+    platform: ${EDGE_PLATFORM:-linux/amd64}
     user: root
     command: chown -R edge:edge /app/logs
     volumes:
@@ -52,7 +46,7 @@ services:
   # Saved HI queue: every HI is stored here until the cloud confirms it.
   db:
     image: mariadb:11.4.14
-    platform: linux/amd64
+    platform: ${EDGE_PLATFORM:-linux/amd64}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -60,9 +54,9 @@ services:
         max-size: "10m"
         max-file: "3"
     environment:
-      MARIADB_DATABASE: edge
-      MARIADB_USER: edge
-      MARIADB_PASSWORD: edge-queue-pw
+      MARIADB_DATABASE: ${DB_NAME:?set it in .env}
+      MARIADB_USER: ${DB_USER:?set it in .env}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set it in .env}
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
       MARIADB_ROOT_HOST: localhost
     volumes:
