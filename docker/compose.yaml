@@ -4,7 +4,7 @@ name: prognora-task
 
 services:
   edge:
-    image: &edge-image prognora-task-edge:1.0.0
+    image: prognora-task-edge:1.0.0
     pull_policy: never
     platform: ${EDGE_PLATFORM:-linux/amd64}
     restart: unless-stopped
@@ -21,27 +21,13 @@ services:
       CLOUD_URL: ${CLOUD_URL:?set it in .env, see INSTALL.md}
     volumes:
       - ../model/model.enc:/app/model/model.enc:ro,z
-      - edge-logs:/app/logs
+      - edge-app-logs:/app/logs
     cpus: 1.0
     mem_limit: 512m
     networks: [site, outbound]
     depends_on:
       db:
         condition: service_healthy
-      fix-logs-owner:
-        condition: service_completed_successfully
-
-  # Runs once as root before edge starts, then exits: log volumes made by older
-  # versions belong to root, and edge (not root) couldn't write to them.
-  fix-logs-owner:
-    image: *edge-image
-    pull_policy: never
-    platform: ${EDGE_PLATFORM:-linux/amd64}
-    user: root
-    command: chown -R edge:edge /app/logs
-    volumes:
-      - edge-logs:/app/logs
-    network_mode: none
 
   # Saved HI queue: every HI is stored here until the cloud confirms it.
   db:
@@ -78,5 +64,5 @@ networks:
   outbound: {} # edge's way out to our cloud
 
 volumes:
-  edge-logs:
+  edge-app-logs: # not edge-logs: the starter kit's volume with that name belongs to root
   edge-queue:

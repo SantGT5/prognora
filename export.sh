@@ -12,7 +12,7 @@ compose() {
 }
 
 # Image names and version come from the Compose files.
-edge=$(compose config --images fix-logs-owner) # same image as edge
+edge=$(compose config --images | grep '^prognora-task-edge:')
 db=$(compose config --images db)
 cloud=$(compose config --images cloud)
 version=${edge##*:}

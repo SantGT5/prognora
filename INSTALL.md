@@ -157,9 +157,6 @@ Run the `logs` command again after a minute. If the number of waiting messages h
 measuring and saving work. The saved results are sent in order once our cloud can be reached.
 If the laptop should already be online, check `CLOUD_URL` in `.env` and the firewall.
 
-Docker Desktop also lists a container called `fix-logs-owner` as exited. That's normal:
-it only prepares the log folder before `edge` starts, then stops with `Exited (0)`.
-
 If you had to type a Windows password or start Docker Desktop yourself, go back to step 1
 or 2.
 
