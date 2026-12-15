@@ -44,6 +44,9 @@ docker compose logs -f edge          # watch the HI and the prognosis arrive
 docker compose down                  # stop; add -v to also delete stored data
 ```
 
+`edge` and `db` are `linux/amd64` images, like the customer's laptop. A Mac with an Apple
+chip emulates them, so they run slower there.
+
 ## Test the cloud link
 
 The mock cloud has a control panel at http://localhost:18081:
