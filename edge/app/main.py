@@ -33,6 +33,13 @@ log = logging.getLogger("edge")
 
 pending = []  # messages not yet accepted by the cloud
 
+# Only these fields may leave the site; anything else passed in is dropped.
+ALLOWED_FIELDS = ("structure_id", "seq", "ts", "hi", "model_version")
+
+
+def build_message(**values) -> dict:
+    return {k: values[k] for k in ALLOWED_FIELDS}
+
 
 def send(msg: dict) -> dict:
     req = urllib.request.Request(
@@ -69,14 +76,13 @@ def main():
         feats = transform.features(window)
         hi = model.predict(feats)
         seq += 1
-        pending.append({
-            "structure_id": STRUCTURE_ID,
-            "seq": seq,
-            "ts": window[-1]["ts"],
-            "hi": hi,
-            "features": feats,
-            "model_version": model.version,
-        })
+        pending.append(build_message(
+            structure_id=STRUCTURE_ID,
+            seq=seq,
+            ts=window[-1]["ts"],
+            hi=hi,
+            model_version=model.version,
+        ))
         window = []
         flush()
 
