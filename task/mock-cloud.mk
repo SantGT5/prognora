@@ -25,10 +25,10 @@ cloud-received: ## Show what the cloud received | last=20
 	@curl -sS "$(CONTROL_PANEL)/received?last=$(last)"
 .PHONY: cloud-received
 
-cloud-stop: ## Switch the mock cloud off (make up starts it again)
+cloud-stop: ## Switch the mock cloud off (to start it again, repeat make start/local or make up-offline)
 	$(call compose,override,stop cloud)
 .PHONY: cloud-stop
 
-edge-kill: ## Simulate a power cut on the edge (make up starts it again)
+edge-kill: ## Simulate a power cut on the edge (to start it again, repeat make start/local or make up-offline)
 	$(call compose,override,kill -s SIGKILL edge)
 .PHONY: edge-kill

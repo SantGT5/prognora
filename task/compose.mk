@@ -1,5 +1,5 @@
 #----
-##@ Compose
+##@ Run
 #----
 
 start/local: ## Build and start everything, with the mock cloud
